@@ -1,0 +1,106 @@
+# Reglas de hallazgos HTTP/S (parte 1: cabeceras y versión del servidor).
+
+- id: WEB-HEADER-CSP
+  title: "Cabecera Content-Security-Policy ausente en {url}"
+  severity: medium
+  status: observed
+  match:
+    probe: http_headers
+    conditions:
+      - { key: kind, op: eq, value: http_response }
+      - { key: missing_headers, op: contains, value: content-security-policy }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    La respuesta no envía Content-Security-Policy. Es un hecho medido en la
+    respuesta capturada. Sin CSP, la mitigación contra inyección de contenido
+    (XSS) y carga de recursos remotos queda solo en otras capas. No afirma que
+    exista un XSS: afirma que falta una defensa.
+  remediation: >
+    Definir una CSP restrictiva (p. ej. 'default-src 'self'' y endurecer
+    progresivamente) y probarla con modo report antes de aplicar.
+  refs:
+    cwe: ["CWE-693"]
+    owasp: "A05:2021"
+
+- id: WEB-HEADER-HSTS
+  title: "Cabecera Strict-Transport-Security ausente en sitio HTTPS {url}"
+  severity: medium
+  status: observed
+  match:
+    probe: http_headers
+    conditions:
+      - { key: kind, op: eq, value: http_response }
+      - { key: missing_headers, op: contains, value: strict-transport-security }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    El sitio se sirve por HTTPS pero no declara HSTS: un cliente podría ser
+    degradado a HTTP por un atacante activo en la red. Hecho observado; la
+    explotabilidad depende del contexto.
+  remediation: >
+    Enviar 'Strict-Transport-Security: max-age=31536000; includeSubDomains'
+    cuando el HTTPS sea estable en todos los subdominios.
+  refs:
+    cwe: ["CWE-319"]
+
+- id: WEB-HEADER-XCTO
+  title: "Cabecera X-Content-Type-Options ausente en {url}"
+  severity: low
+  status: observed
+  match:
+    probe: http_headers
+    conditions:
+      - { key: kind, op: eq, value: http_response }
+      - { key: missing_headers, op: contains, value: x-content-type-options }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    Sin 'X-Content-Type-Options: nosniff', algunos navegadores pueden adivinar
+    el tipo de contenido y ejecutar cargas subidas como scripts. Defensa en
+    profundidad barata; no es una vulnerabilidad en sí.
+  remediation: "Añadir 'X-Content-Type-Options: nosniff' en todas las respuestas."
+  refs:
+    cwe: ["CWE-430"]
+
+- id: WEB-HEADER-XFO
+  title: "Cabecera X-Frame-Options / frame-ancestors ausente en {url}"
+  severity: low
+  status: observed
+  match:
+    probe: http_headers
+    conditions:
+      - { key: kind, op: eq, value: http_response }
+      - { key: missing_headers, op: contains, value: x-frame-options }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    La página puede incrustarse en un iframe sin restricción (clickjacking
+    potencial). Hecho medido; el riesgo real depende de si hay acciones
+    sensibles con un clic.
+  remediation: >
+    Enviar 'X-Frame-Options: DENY' o CSP 'frame-ancestors 'none'' según el caso.
+  refs:
+    cwe: ["CWE-1021"]
+
+- id: WEB-SERVER-VER
+  title: "El servidor web revela su versión en {url} (Server: {server})"
+  severity: info
+  status: hypothesis
+  match:
+    probe: http_headers
+    conditions:
+      - { key: kind, op: eq, value: http_response }
+      - { key: server, op: exists, value: true }
+      - { key: server, op: contains, value: "." }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    La cabecera Server expone software y versión. Es un dato de reconocimiento,
+    no una vulnerabilidad: la versión anunciada debe contrastarse con el paquete
+    real antes de concluir nada.
+  remediation: >
+    Minimizar la cabecera Server (ServerTokens Prod en Apache, server_tokens off
+    en Nginx) y mantener el software parcheado.
+  refs:
+    cwe: ["CWE-200"]

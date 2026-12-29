@@ -1,0 +1,79 @@
+# {{ meta.project }} — Informe de reconocimiento autorizado
+
+**Herramienta:** Centinela v{{ meta.version }} · **ID de escaneo:** `{{ meta.scan_id }}`
+**Fecha (UTC):** {{ meta.created }} · **Operador:** {{ meta.operator }}
+**Perfil:** {{ meta.profile }} · **ROE:** `{{ roe.path }}` (sha256 {{ roe.sha256[:16] }}…)
+
+## Declaración de uso autorizado
+
+Este escaneo se ejecutó bajo el Reglamento de Enfrentamiento (ROE) citado arriba,
+autorizado por **{{ roe.authorized_by }}**, vigente {{ roe.validity }}. Todas las
+actividades se limitaron a los objetivos dentro del alcance autorizado
+({{ roe.allowed_cidrs }}) y a los puertos permitidos ({{ roe.allowed_ports }}).
+
+## Objetivos del assessment
+
+{% for t in targets %}- `{{ t }}`
+{% endfor %}
+
+## Metodología
+
+Pipeline determinista de fases (sin modelos de lenguaje): **descubrimiento →
+puertos → servicios → enumeración**, con reglas de hallazgos declarativas y
+evidencia reproducible (comando + salida cruda + SHA-256). Perfil aplicado:
+{{ meta.profile }} — {{ profile_description }}. Puertos escaneados por host:
+{{ meta.ports }} (intersección perfil ∩ ROE).
+
+{% if phases %}
+
+| Fase | Inicio (UTC) | Fin (UTC) |
+|---|---|---|
+{% for ph in phases %}| {{ ph.name }} | {{ ph.start }} | {{ ph.end }} |
+{% endfor %}
+{% endif %}
+
+## Inventario de puertos y servicios
+
+| Host | Puerto | Servicio | Versión / banner | Fuente |
+|---|---|---|---|---|
+{% for s in services %}| {{ s.host }} | {{ s.port }} | {{ s.service }}{% if s.tls %} (TLS){% endif %} | {{ s.version or s.banner or "—" }} | {{ s.source }} |
+{% endfor %}
+
+{% if not services %}*Sin servicios abiertos identificados dentro del alcance escaneado.*{% endif %}
+
+## Hallazgos
+
+{% if findings %}{% for f in findings %}
+### [{{ f.severity_es }}] {{ f.title }}
+
+- **Estado:** {{ f.status_es }} — {{ f.status_note }}
+- **Regla:** `{{ f.rule_id }}` · **Sonda:** `{{ f.probe }}` · **Evidencia:** {{ f.evidence_ids }}
+
+> **Interpretación.** {{ f.interpretation }}
+
+{% if f.remediation %}**Remediación:** {{ f.remediation }}{% endif %}
+
+{% endfor %}{% else %}*No se generaron hallazgos con las reglas actuales para las observaciones recolectadas.*{% endif %}
+
+## Actividades completadas y no completadas
+
+{% for s in skipped %}- **No completada:** {{ s.activity }} — motivo: {{ s.reason }}
+{% endfor %}
+{% if not skipped %}Todas las sondas del perfil se ejecutaron sin bloqueos.{% endif %}
+
+## Qué no se puede concluir
+
+- Un puerto **cerrado** solo indica que no había proceso escuchando *ese puerto* al *momento del escaneo*; un puerto **filtrado** tampoco prueba presencia de firewall (puede haber caído el paquete en cualquier tramo).
+- **Ausencia de hallazgo no es ausencia de riesgo**: solo se probaron las verificaciones del perfil {{ meta.profile }}. No se explotó nada ni se intentaron credenciales distintas de `anonymous` (FTP) y PING (Redis).
+- Las **versiones** detectadas por banner son **hipótesis**: pueden estar falseadas o parcheadas.
+- Hosts **sin respuesta** quedan como *desconocidos*, no como apagados: no se puede afirmar nada sobre ellos.
+
+## Anexo: índice de evidencia
+
+| ID | Archivo | Comando | SHA-256 (primeros 16) |
+|---|---|---|---|
+{% for e in evidence %}| {{ e.id }} | `{{ e.file }}` | {{ e.command }} | {{ e.sha256[:16] }}… |
+{% endfor %}
+
+---
+*Generado por Centinela {{ meta.version }} — {{ meta.created }}. Evidencia verificable, conclusiones acotadas.*

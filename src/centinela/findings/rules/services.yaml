@@ -1,0 +1,114 @@
+# Reglas de hallazgos para servicios de red (MVP de Centinela).
+# Convención: sin evidencia adjunta, la regla no dispara (evidence_required).
+# status: observed = hecho medido | hypothesis = exige verificación manual
+#        | confirmed = verificado activamente por la sonda.
+
+- id: SRV-FTP-ANON
+  title: "El servicio FTP en {host}:{port} acepta inicio de sesión anónimo"
+  severity: high
+  status: confirmed
+  match:
+    probe: ftp_anon
+    conditions:
+      - { key: kind, op: eq, value: ftp_login }
+      - { key: result, op: eq, value: ok }
+      - { key: login, op: eq, value: anonymous }
+  evidence_required: true
+  interpretation: >
+    Un servidor FTP que acepta el usuario 'anonymous' permite a cualquier cliente
+    acceder sin credenciales. Esto se verificó activamente iniciando sesión: es un
+    hecho observado, no una suposición. Según los permisos de esa cuenta, un
+    atacante podría leer (y en labs antiguos, escribir) archivos del servicio.
+  remediation: >
+    Deshabilitar el acceso anónimo, enjaular la cuenta asociada a un directorio
+    sin datos sensibles, aplicar permisos de solo lectura (o escritura controlada)
+    y limitar el acceso por firewall si el servicio no debe ser público.
+  refs:
+    cwe: ["CWE-284"]
+
+- id: SRV-FTP-LIST
+  title: "El FTP anónimo en {host}:{port} permite listar contenido ({n_entries} entradas)"
+  severity: medium
+  status: confirmed
+  match:
+    probe: ftp_anon
+    conditions:
+      - { key: kind, op: eq, value: ftp_login }
+      - { key: result, op: eq, value: ok }
+      - { key: n_entries, op: gt, value: 0 }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    Además de autenticarse anónimamente, la sonda pudo ejecutar LIST en modo
+    solo lectura. El contenido listado queda registrado en la evidencia para
+    que el analista decida qué expone el servicio.
+  remediation: >
+    Revisar el listado en la evidencia: cualquier archivo sensible visible por
+    anónimo debe reubicarse o protegerse; deshabilitar el acceso anónimo si no
+    es necesario.
+  refs:
+    cwe: ["CWE-732"]
+
+- id: SRV-SSH-OLDVER
+  title: "Versión antigua de OpenSSH detectada en {host}:{port} ({version})"
+  severity: medium
+  status: hypothesis
+  match:
+    probe: ssh_version
+    conditions:
+      - { key: kind, op: eq, value: ssh_version }
+      - { key: version, op: contains, value: OpenSSH }
+      - { key: version, op: semver_lt, value: "4.9" }
+  evidence_required: true
+  interpretation: >
+    El banner SSH expone una versión anterior a 4.9. Una versión detectada es un
+    dato para investigar, no una prueba de vulnerabilidad: los banners pueden
+    falsearse y la versión del paquete puede diferir del binario parcheado.
+    Corresponde contrastar contra la base de paquetes del equipo.
+  remediation: >
+    Confirmar la versión real del paquete (dpkg -l openssh-server / equivalente),
+    actualizar a una versión mantenida y, si el endurecimiento lo permite,
+    ocultar la versión en el banner (sshd: 'SSH-2.0' genérico).
+  refs:
+    cwe: ["CWE-1104"]
+
+- id: SRV-REDIS-NOAUTH
+  title: "Redis en {host}:{port} responde a comandos sin autenticación"
+  severity: critical
+  status: confirmed
+  match:
+    probe: banner_grab
+    conditions:
+      - { key: kind, op: eq, value: redis_noauth }
+      - { key: reply, op: contains, value: "+PONG" }
+  evidence_required: true
+  interpretation: >
+    El servidor Redis aceptó el comando PING sin credenciales y respondió +PONG.
+    Eso confirma acceso sin autenticación a la consola de comandos: en la práctica
+    permite leer/borrar datos y, en configuraciones clásicas, cargar módulos o
+    escribir archivos vía réplicas. Verificado activamente con PING.
+  remediation: >
+    Configurar 'requirepass' (o ACL en Redis >= 6), enlazar el servicio a
+    localhost/red interna, renombrar comandos peligrosos y segmentar con firewall.
+  refs:
+    cwe: ["CWE-306"]
+
+- id: SRV-BANNER-INFO
+  title: "Banner de servicio revela detalles técnicos en {host}:{port}"
+  severity: info
+  status: observed
+  match:
+    probe: banner_grab
+    conditions:
+      - { key: kind, op: eq, value: banner }
+      - { key: banner, op: exists, value: true }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    El servicio anuncia información (software, versión, hostname) antes de
+    cualquier autenticación. Es reconocimiento gratuito para un atacante.
+    No implica vulnerabilidad por sí mismo.
+  remediation: >
+    Evaluar si la divulgación de versión es necesaria; minimizar banners
+    expuestos y mantener parches al día.
+  refs: {}

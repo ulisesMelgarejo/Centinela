@@ -1,0 +1,16 @@
+# Reglas de Enfrentamiento (ROE) — EJEMPLO. Copia a roe.yaml y ajústalo.
+# Escanear sin un ROE vigente y firmado es una violación de la herramienta.
+project: "Lab personal — Metasploitable 2"
+operator: "tu-nombre"
+authorized_by: "Propietario del laboratorio (yo mismo)"
+valid_from: "2026-01-01"
+valid_until: "2026-12-31"
+# SOLO redes que te pertenecen o te fueron asignadas por escrito.
+allowed_cidrs:
+  - 192.168.56.0/24
+  - 127.0.0.0/8
+# Vacío o ausente = todos los puertos. Para acotar: "21-25,80,443".
+allowed_ports: ""
+# Ritmo máximo de conexiones por segundo (cortesía con el objetivo).
+max_rate_pps: 50
+notes: "Laboratorio aislado en VirtualBox (red host-only). Sin datos reales."

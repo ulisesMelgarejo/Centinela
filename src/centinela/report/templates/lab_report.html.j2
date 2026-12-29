@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{{ meta.project }} — Informe Centinela {{ meta.scan_id }}</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 2rem auto; max-width: 960px; color: #1a1a2e; line-height: 1.55; }
+  h1 { border-bottom: 3px solid #0f3460; padding-bottom: .3rem; }
+  h2 { border-bottom: 1px solid #cfd8e3; margin-top: 2rem; }
+  table { border-collapse: collapse; width: 100%; margin: .8rem 0; font-size: .92rem; }
+  th, td { border: 1px solid #cfd8e3; padding: .35rem .55rem; text-align: left; }
+  th { background: #eef2f7; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; background: #f4f6f8; border-radius: 4px; }
+  pre { padding: .6rem; overflow-x: auto; font-size: .85rem; }
+  .badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; color: #fff; font-weight: 600; font-size: .8rem; }
+  .critical { background: #7a0c2e; } .high { background: #c0392b; } .medium { background: #d68910; }
+  .low { background: #2874a6; } .info { background: #616e7c; }
+  .meta { color: #566; font-size: .9rem; }
+  blockquote { border-left: 4px solid #0f3460; margin: .4rem 0; padding: .3rem .8rem; background: #f4f7fb; }
+  footer { margin-top: 2.5rem; color: #667; font-size: .85rem; border-top: 1px solid #cfd8e3; padding-top: .6rem; }
+</style>
+</head>
+<body>
+<h1>{{ meta.project }} — Informe de reconocimiento autorizado</h1>
+<p class="meta">
+  Centinela v{{ meta.version }} · ID <code>{{ meta.scan_id }}</code> · {{ meta.created }} UTC ·
+  Operador: {{ meta.operator }} · Perfil: <strong>{{ meta.profile }}</strong><br>
+  ROE: <code>{{ roe.path }}</code> · sha256 <code>{{ roe.sha256[:16] }}…</code> · Vigencia {{ roe.validity }}
+</p>
+
+<h2>Declaración de uso autorizado</h2>
+<p>Este escaneo se ejecutó bajo el ROE citado, autorizado por <strong>{{ roe.authorized_by }}</strong>.
+Alcance: <code>{{ roe.allowed_cidrs }}</code>; puertos: {{ roe.allowed_ports }}.</p>
+
+<h2>Objetivos</h2>
+<ul>{% for t in targets %}<li><code>{{ t }}</code></li>{% endfor %}</ul>
+
+<h2>Metodología</h2>
+<p>Pipeline determinista: <strong>descubrimiento → puertos → servicios → enumeración</strong>;
+reglas declarativas; evidencia con SHA-256. Perfil {{ meta.profile }} — {{ profile_description }}.
+Puertos por host: {{ meta.ports }}.</p>
+
+<h2>Inventario de puertos y servicios</h2>
+<table>
+<tr><th>Host</th><th>Puerto</th><th>Servicio</th><th>Versión / banner</th><th>Fuente</th></tr>
+{% for s in services %}
+<tr><td>{{ s.host }}</td><td>{{ s.port }}</td><td>{{ s.service }}{% if s.tls %} (TLS){% endif %}</td><td>{{ s.version or s.banner or "—" }}</td><td>{{ s.source }}</td></tr>
+{% else %}
+<tr><td colspan="5"><em>Sin servicios abiertos identificados.</em></td></tr>
+{% endfor %}
+</table>
+
+<h2>Hallazgos</h2>
+{% for f in findings %}
+<h3><span class="badge {{ f.severity }}">{{ f.severity_es }}</span> {{ f.title }}</h3>
+<p><strong>Estado:</strong> {{ f.status_es }} — {{ f.status_note }}<br>
+<strong>Regla:</strong> <code>{{ f.rule_id }}</code> · <strong>Sonda:</strong> <code>{{ f.probe }}</code> ·
+<strong>Evidencia:</strong> {{ f.evidence_ids }}</p>
+<blockquote>{{ f.interpretation }}</blockquote>
+{% if f.remediation %}<p><strong>Remediación:</strong> {{ f.remediation }}</p>{% endif %}
+{% else %}
+<p><em>No se generaron hallazgos con las reglas actuales.</em></p>
+{% endfor %}
+
+<h2>Actividades completadas y no completadas</h2>
+{% if skipped %}
+<ul>{% for s in skipped %}<li><strong>{{ s.activity }}</strong> — motivo: {{ s.reason }}</li>{% endfor %}</ul>
+{% else %}<p>Todas las sondas del perfil se ejecutaron sin bloqueos.</p>{% endif %}
+
+<h2>Qué no se puede concluir</h2>
+<ul>
+<li>Un puerto cerrado/filtrado no prueba ni descarta firewall; es solo el estado observado en ese instante.</li>
+<li>Ausencia de hallazgo ≠ ausencia de riesgo: solo se ejecutó el perfil {{ meta.profile }}; nada se explotó.</li>
+<li>Las versiones por banner son hipótesis, pueden estar falseadas o parcheadas.</li>
+<li>Los hosts sin respuesta son <em>desconocidos</em>, no "apagados".</li>
+</ul>
+
+<h2>Anexo: índice de evidencia</h2>
+<table>
+<tr><th>ID</th><th>Archivo</th><th>Comando</th><th>SHA-256</th></tr>
+{% for e in evidence %}
+<tr><td>{{ e.id }}</td><td><code>{{ e.file }}</code></td><td>{{ e.command }}</td><td><code>{{ e.sha256[:16] }}…</code></td></tr>
+{% endfor %}
+</table>
+
+<footer>Generado por Centinela {{ meta.version }} — {{ meta.created }}. Evidencia verificable, conclusiones acotadas.</footer>
+</body>
+</html>

@@ -1,0 +1,132 @@
+# Reglas de hallazgos HTTP/S (parte 2: rutas comunes y TLS).
+
+- id: WEB-PATH-GIT
+  title: "Repositorio .git expuesto en {base_url}/.git/HEAD"
+  severity: high
+  status: confirmed
+  match:
+    probe: common_paths
+    conditions:
+      - { key: kind, op: eq, value: http_path_hit }
+      - { key: path, op: eq, value: /.git/HEAD }
+      - { key: status, op: eq, value: 200 }
+      - { key: body_head, op: contains, value: "ref:" }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    La ruta /.git/HEAD respondió 200 con formato válido de referencia Git
+    ('ref: ...'). Si el resto del directorio está servido, un atacante puede
+    reconstruir el código fuente con herramientas públicas. Verificado por
+    contenido, no solo por código de estado.
+  remediation: >
+    Bloquear el acceso a directorios de control de versiones en el servidor web
+    (o eliminarlos del despliegue) y rotar secretos que pudieran filtrarse en
+    el historial.
+  refs:
+    cwe: ["CWE-538"]
+
+- id: WEB-PATH-ENV
+  title: "Archivo .env potencialmente expuesto en {base_url}/.env"
+  severity: high
+  status: hypothesis
+  match:
+    probe: common_paths
+    conditions:
+      - { key: kind, op: eq, value: http_path_hit }
+      - { key: path, op: eq, value: /.env }
+      - { key: status, op: eq, value: 200 }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    /.env respondió 200. La sonda solo registró el estado y un extracto: revisar
+    el cuerpo en la evidencia para confirmar si es un archivo real de
+    configuración con secretos (hipótesis por confirmar manualmente).
+  remediation: >
+    Si es real: mover el archivo fuera del document root, bloquear su descarga
+    y rotar inmediatamente todas las credenciales contenidas.
+  refs:
+    cwe: ["CWE-538"]
+
+- id: WEB-PATH-ADMIN
+  title: "Panel de administración o login expuesto en {base_url}{path}"
+  severity: info
+  status: observed
+  match:
+    probe: common_paths
+    conditions:
+      - { key: kind, op: eq, value: http_path_hit }
+      - { key: path, op: in, value: ["/admin", "/login", "/wp-admin/", "/phpmyadmin/", "/manager/html"] }
+      - { key: status, op: eq, value: 200 }
+  group_by: [host, port, path]
+  evidence_required: true
+  interpretation: >
+    Existe una superficie de administración/autenticación accesible. Es un dato
+    de enumeración, no una vulnerabilidad: informa dónde enfocar pruebas
+    autorizadas de credenciales débiles y MFA.
+  remediation: >
+    Restringir el acceso por red o VPN cuando sea posible, exigir MFA y
+    registrar intentos de acceso.
+  refs:
+    cwe: ["CWE-1188"]
+
+- id: WEB-PATH-SRVSTATUS
+  title: "Estado del servidor expuesto en {base_url}/server-status"
+  severity: low
+  status: confirmed
+  match:
+    probe: common_paths
+    conditions:
+      - { key: kind, op: eq, value: http_path_hit }
+      - { key: path, op: eq, value: /server-status }
+      - { key: status, op: eq, value: 200 }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    mod_status responde 200: expone URLs de peticiones, IPs de clientes y
+    métricas del servidor a cualquiera que llegue a esta ruta.
+  remediation: >
+    Restringir /server-status a localhost o a la red de administración
+    (directivas Location + Require ip).
+  refs:
+    cwe: ["CWE-200"]
+
+- id: WEB-TLS-UNTRUSTED
+  title: "Certificado TLS no confiable para el sistema en {host}:{port}"
+  severity: low
+  status: observed
+  match:
+    probe: tls_probe
+    conditions:
+      - { key: kind, op: eq, value: tls_info }
+      - { key: trusted, op: eq, value: false }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    El handshake con la pila TLS del sistema falló la validación (típico de
+    certificados autofirmados en labs). El error concreto quedó registrado en
+    la evidencia.
+  remediation: >
+    En producción, instalar un certificado de una CA reconocida con SAN
+    correcto y automatizar su renovación. En labs, documentarlo como aceptado.
+  refs:
+    cwe: ["CWE-295"]
+
+- id: WEB-TLS-OLDVER
+  title: "Versión de TLS antigua negociada ({tls_version}) en {host}:{port}"
+  severity: medium
+  status: confirmed
+  match:
+    probe: tls_probe
+    conditions:
+      - { key: kind, op: eq, value: tls_info }
+      - { key: tls_version, op: in, value: ["TLSv1", "TLSv1.1", "SSLv3", "SSLv2"] }
+  group_by: [host, port]
+  evidence_required: true
+  interpretation: >
+    El servidor aceptó negociar una versión de TLS obsoleta (el cliente la
+    eligió en el handshake). Confirmado por negociación real, no por suposición.
+  remediation: >
+    Deshabilitar TLS < 1.2 en la configuración del servidor y forzar TLS 1.2+
+    con suites modernas.
+  refs:
+    cwe: ["CWE-327"]
